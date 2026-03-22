@@ -87,21 +87,32 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         .animate(_nettaController);
   }
 
-  double getCoeffTrasformazione(int eta) {
-    return coeffMap[eta] ?? 6.51 / 100;
+  double getCoeffInterpolato(int eta) {
+    if (coeffMap.containsKey(eta)) return coeffMap[eta]!;
+
+    List<int> etaList = coeffMap.keys.toList()..sort();
+    int minEta = etaList.first;
+    int maxEta = etaList.last;
+
+    if (eta < minEta) return coeffMap[minEta]!;
+    if (eta > maxEta) return coeffMap[maxEta]!;
+
+    int etaInferiore = etaList.where((int e) => e < eta).last;
+    int etaSuperiore = etaList.where((int e) => e > eta).first;
+    double coeffInferiore = coeffMap[etaInferiore]!;
+    double coeffSuperiore = coeffMap[etaSuperiore]!;
+
+    return coeffInferiore +
+        (coeffSuperiore - coeffInferiore) * (eta - etaInferiore) / (etaSuperiore - etaInferiore);
   }
 
   void calcola() {
-    double stipendio =
-        double.tryParse(stipendioController.text.trim()) ?? -1;
+    double stipendio = double.tryParse(stipendioController.text.trim()) ?? -1;
     int anni = int.tryParse(anniController.text.trim()) ?? -1;
     int eta = int.tryParse(etaController.text.trim()) ?? -1;
-    double aumento =
-        double.tryParse(aumentoController.text.trim()) ?? -1;
-    double inflazione =
-        double.tryParse(inflazioneController.text.trim()) ?? -1;
-    double percentualeLavoro =
-        double.tryParse(percentualeController.text.trim()) ?? 100;
+    double aumento = double.tryParse(aumentoController.text.trim()) ?? -1;
+    double inflazione = double.tryParse(inflazioneController.text.trim()) ?? -1;
+    double percentualeLavoro = double.tryParse(percentualeController.text.trim()) ?? 100;
 
     if (stipendio <= 0 ||
         anni <= 0 ||
@@ -117,6 +128,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       return;
     }
 
+    // Salva dati su Hive
     box.put('stipendio', stipendioController.text);
     box.put('anni', anniController.text);
     box.put('eta', etaController.text);
@@ -124,25 +136,28 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     box.put('inflazione', inflazioneController.text);
     box.put('percentuale', percentualeController.text);
 
+    // Calcolo montante contributivo
     double montante = 0;
     double stipendioCorrente = stipendio;
+
     for (int anno = 1; anno <= anni; anno++) {
+      stipendioCorrente *= (1 + aumento / 100);
       stipendioCorrente *= (1 + inflazione / 100);
       montante += stipendioCorrente * (percentualeLavoro / 100) * 12 * 0.33;
-      stipendioCorrente *= (1 + aumento / 100);
     }
 
-    double coeff = getCoeffTrasformazione(eta);
+    // Calcolo pensione lorda
+    double coeff = getCoeffInterpolato(eta);
     pensioneLorda = montante * coeff;
 
+    // Calcolo tasse IRPEF annue
     double tasse = 0;
     if (pensioneLorda <= 28000) {
       tasse = pensioneLorda * 0.23;
     } else if (pensioneLorda <= 50000) {
       tasse = (28000 * 0.23) + ((pensioneLorda - 28000) * 0.35);
     } else {
-      tasse =
-          (28000 * 0.23) + (22000 * 0.35) + ((pensioneLorda - 50000) * 0.43);
+      tasse = (28000 * 0.23) + (22000 * 0.35) + ((pensioneLorda - 50000) * 0.43);
     }
 
     double nuovaPensioneNetta = (pensioneLorda - tasse) / 12;
