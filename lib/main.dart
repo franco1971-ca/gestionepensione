@@ -3,6 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 void main() async {
+  // Disabilita tutti i print per evitare errori di pipe su Windows
+  debugPrint = (String? message, {int? wrapWidth}) {};
+
   WidgetsFlutterBinding.ensureInitialized();
   await Hive.initFlutter();
   await Hive.openBox('pensioneBox');
@@ -18,9 +21,9 @@ class MyApp extends StatelessWidget {
       title: 'Simulatore Pensione INPS PRO',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        textTheme: GoogleFonts.poppinsTextTheme(),
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+        textTheme: GoogleFonts.montserratTextTheme(),
         scaffoldBackgroundColor: const Color(0xFFF5F7FA),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blueAccent),
       ),
       home: const HomePage(),
     );
@@ -34,7 +37,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final TextEditingController stipendioController = TextEditingController();
   final TextEditingController anniController = TextEditingController();
   final TextEditingController etaController = TextEditingController();
@@ -46,6 +49,9 @@ class _HomePageState extends State<HomePage> {
 
   final Box<dynamic> box = Hive.box('pensioneBox');
 
+  late AnimationController _nettaController;
+  late Animation<double> _nettaAnim;
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +60,9 @@ class _HomePageState extends State<HomePage> {
     etaController.text = box.get('eta', defaultValue: '67');
     aumentoController.text = box.get('aumento', defaultValue: '2');
     inflazioneController.text = box.get('inflazione', defaultValue: '1.5');
+
+    _nettaController = AnimationController(vsync: this, duration: const Duration(seconds: 2));
+    _nettaAnim = Tween<double>(begin: 0, end: pensioneNetta).animate(_nettaController);
   }
 
   double getCoeffTrasformazione(int eta) {
@@ -81,12 +90,7 @@ class _HomePageState extends State<HomePage> {
     double aumento = double.tryParse(aumentoController.text.trim()) ?? 0;
     double inflazione = double.tryParse(inflazioneController.text.trim()) ?? 0;
 
-    if (stipendio <= 0 || anni <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inserisci valori validi!')),
-      );
-      return;
-    }
+    if (stipendio <= 0 || anni <= 0) return;
 
     box.put('stipendio', stipendioController.text);
     box.put('anni', anniController.text);
@@ -117,6 +121,12 @@ class _HomePageState extends State<HomePage> {
 
     pensioneNetta = (pensioneLorda - tasse) / 12;
 
+    _nettaAnim = Tween<double>(begin: 0, end: pensioneNetta).animate(
+      CurvedAnimation(parent: _nettaController, curve: Curves.easeOut),
+    );
+    _nettaController.reset();
+    _nettaController.forward();
+
     setState(() {});
   }
 
@@ -143,6 +153,7 @@ class _HomePageState extends State<HomePage> {
     etaController.dispose();
     aumentoController.dispose();
     inflazioneController.dispose();
+    _nettaController.dispose();
     super.dispose();
   }
 
@@ -153,7 +164,6 @@ class _HomePageState extends State<HomePage> {
         title: const Text('Simulatore Pensione INPS PRO'),
         centerTitle: true,
         backgroundColor: Colors.blueAccent,
-        elevation: 0,
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
@@ -161,29 +171,30 @@ class _HomePageState extends State<HomePage> {
           children: <Widget>[
             Card(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              elevation: 4,
-              color: Colors.white,
+              elevation: 6,
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: <Widget>[
-                    Text('Inserisci i dati', style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text('Inserisci i tuoi dati',
+                        style: GoogleFonts.montserrat(fontSize: 20, fontWeight: FontWeight.bold)),
                     buildTextField('Stipendio mensile (€)', stipendioController),
                     buildTextField('Anni contributi', anniController),
                     buildTextField('Età pensione', etaController),
                     buildTextField('Aumento stipendio annuo (%)', aumentoController),
                     buildTextField('Inflazione annua (%)', inflazioneController),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 15),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: calcola,
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 15),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                           backgroundColor: Colors.blueAccent,
                         ),
-                        child: Text('Calcola', style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold)),
+                        child: Text('Calcola',
+                            style: GoogleFonts.montserrat(fontSize: 18, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],
@@ -193,19 +204,35 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 30),
             Card(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              elevation: 4,
-              color: Colors.green[50],
-              child: Padding(
+              elevation: 6,
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: <Color>[Color(0xFFe0f7fa), Color(0xFFb2ebf2)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.all(Radius.circular(20)),
+                ),
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: <Widget>[
-                    Text('Risultati', style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold)),
+                    Text('Risultati',
+                        style: GoogleFonts.montserrat(fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 15),
                     Text('Pensione lorda annua: €${pensioneLorda.toStringAsFixed(0)}',
-                        style: GoogleFonts.poppins(fontSize: 18)),
+                        style: GoogleFonts.montserrat(fontSize: 18)),
                     const SizedBox(height: 10),
-                    Text('Pensione netta mensile: €${pensioneNetta.toStringAsFixed(2)}',
-                        style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold, color: Colors.green[800])),
+                    AnimatedBuilder(
+                      animation: _nettaAnim,
+                      builder: (BuildContext context, Widget? child) {
+                        return Text(
+                          'Pensione netta mensile: €${_nettaAnim.value.toStringAsFixed(2)}',
+                          style: GoogleFonts.montserrat(
+                              fontSize: 26, fontWeight: FontWeight.bold, color: Colors.green[800]),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
