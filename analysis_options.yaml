@@ -1,0 +1,16 @@
+# Analysis options per il progetto Simulatore Pensione
+# Funziona senza pacchetti esterni come flutter_lints
+
+analyzer:
+  errors:
+    unused_local_variable: warning
+    dead_code: warning
+    unused_import: warning
+
+linter:
+  rules:
+    avoid_print: false
+    prefer_final_fields: true
+    always_specify_types: true
+    prefer_const_constructors: true
+    unnecessary_this: true
